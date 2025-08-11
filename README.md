@@ -1,73 +1,79 @@
-# Welcome to your Lovable project
+# ZipFinder
 
-## Project info
+ZipFinder is a privacy-friendly tool to find the postal/ZIP code for any location input (address, place name, or coordinates). It returns the ZIP, place name, latitude/longitude, state, country (name + ISO2), continent, an image, and a link to Google Maps.
 
-**URL**: https://lovable.dev/projects/e476f39a-6b90-4562-8fdc-87b7a468bbe8
+Key features
+- Accurate data via Google Geocoding + Static Maps; optional fallbacks (GeoNames, Positionstack)
+- Secure backend: Supabase Edge Function (no API keys in the frontend)
+- Strict error handling with standardized JSON errors
+- Responsive, accessible UI (React + Vite + Tailwind + shadcn)
+- Caching layer to reduce API calls
+- Tests + CI (Vitest for frontend, Deno tests for functions)
+- Dockerfile + docker-compose for the frontend
 
-## How can I edit this code?
+Architecture (high level)
+- Frontend (Vite React app): calls Supabase Edge Function using the Supabase JS client
+- Edge Function zipsearch: orchestrates geocoding and fallbacks, returns complete result or 404
+- Image: generated via Google Static Maps on the backend and returned as a data URL (no key leakage)
 
-There are several ways of editing your application.
+API
+POST (Edge Function): zipsearch
+Request: { "query": string }
+Success 200:
+{
+  "zip":"94043",
+  "place_name":"1600 Amphitheatre Pkwy, Mountain View, CA 94043, USA",
+  "lat":37.422,
+  "lng":-122.084,
+  "state":"California",
+  "country":{"name":"United States","iso2":"US"},
+  "continent":"North America",
+  "image_url":"data:image/png;base64,...",
+  "google_maps_url":"https://www.google.com/maps/search/?api=1&query=..."
+}
+404 when postal code missing:
+{ "error":"zipcode_not_found", "message":"Postal code not found for the given input" }
+Other errors:
+- 400 { "error":"bad_request", "message": "..." }
+- 500 { "error":"server_error", "message": "Internal server error" }
 
-**Use Lovable**
+Setup
+1) Clone the repo
+2) Copy env template and fill keys
+   cp .env.example .env
+   Required: GOOGLE_API_KEY (enable Geocoding API + Static Maps. Lock by HTTP referrer if using a server, for edge functions use IP restrictions if available.)
+   Optional: GEONAMES_USERNAME, POSITIONSTACK_KEY
+3) Configure Supabase Edge Function secrets (in your Supabase project):
+   - GOOGLE_API_KEY, GEONAMES_USERNAME, POSITIONSTACK_KEY
+4) Start the app
+   - Dev: npm i && npm run dev
+   - Docker (production build): docker-compose up --build
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/e476f39a-6b90-4562-8fdc-87b7a468bbe8) and start prompting.
+Testing
+- Frontend: npx vitest run
+- Edge Functions (Deno): deno test -A supabase/functions
 
-Changes made via Lovable will be committed automatically to this repo.
+CI
+- GitHub Actions workflow runs: lint/build/tests for frontend + Deno tests
 
-**Use your preferred IDE**
+Security notes
+- Secrets never leave the backend; Static Maps images are proxied and returned as data URLs
+- Standardized error JSON; no partial success without a ZIP
+- External calls include retries with exponential backoff
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+How to extend country -> continent mapping
+- Edit supabase/functions/_shared/continents.ts and add ISO2 codes
+- Optionally set USE_RESTCOUNTRIES=true and implement a REST Countries call in the edge function (left as an exercise)
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+Example curl
+curl -X POST \
+  https://YOUR_SUPABASE_FUNCTIONS_URL/zipsearch \
+  -H "Content-Type: application/json" \
+  -d '{"query":"1600 Amphitheatre Parkway, Mountain View, CA"}'
 
-Follow these steps:
+Deployment
+- Frontend: Build and host the static files (Dockerfile included uses Nginx). Suitable for Vercel/Netlify/Cloudflare Pages as well.
+- Backend: Deploy Supabase Edge Function zipsearch and configure secrets in Supabase settings.
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
-```
-
-**Edit a file directly in GitHub**
-
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
-
-**Use GitHub Codespaces**
-
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
-
-## What technologies are used for this project?
-
-This project is built with:
-
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
-
-## How can I deploy this project?
-
-Simply open [Lovable](https://lovable.dev/projects/e476f39a-6b90-4562-8fdc-87b7a468bbe8) and click on Share -> Publish.
-
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/tips-tricks/custom-domain#step-by-step-guide)
+Privacy
+“We only use your query to fetch public location data. We do not store personal data by default.”
