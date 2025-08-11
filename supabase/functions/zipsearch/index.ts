@@ -14,10 +14,17 @@ if (!GOOGLE_API_KEY) {
 
 const cache = new LRUCache<SearchResponse>(300, 1000 * 60 * 60 * 24); // 24h TTL
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
+      ...corsHeaders,
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
     },
@@ -76,6 +83,10 @@ async function staticMapDataUrl(lat: number, lng: number): Promise<string> {
 }
 
 Deno.serve(async (req) => {
+  // CORS preflight
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
   try {
     if (req.method !== "POST") {
       return jsonResponse({ error: "bad_request", message: "Use POST" } satisfies ErrorResponse, 400);

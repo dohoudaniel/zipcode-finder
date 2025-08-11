@@ -1,1 +1,4 @@
 project_id = "gmwejbmdvctxpjdadxbh"
+
+[functions.zipsearch]
+verify_jwt = false

@@ -1,4 +1,5 @@
 import type { SearchResponse } from "@/types/api";
+import { supabase } from "@/integrations/supabase/client";
 
 function isLatLng(input: string): boolean {
   return /^-?\d{1,3}(\.\d+)?,\s*-?\d{1,3}(\.\d+)?$/.test(input.trim());
@@ -75,23 +76,16 @@ async function demoResolve(query: string): Promise<SearchResponse> {
 
 export async function searchZip(query: string): Promise<SearchResponse> {
   try {
-    const res = await fetch("/api/search", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query }),
+    const { data, error } = await supabase.functions.invoke("zipsearch", {
+      body: { query },
     });
 
-    const json = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      const err = new Error((json as any)?.message || "Request failed");
-      (err as any).status = res.status;
-      (err as any).payload = json;
-      // No backend present? Fallback to demo
+    if (error) {
+      // No backend or function error -> fallback to demo
       return await demoResolve(query);
     }
 
-    return json as SearchResponse;
+    return data as SearchResponse;
   } catch (e) {
     // Network/unknown error -> demo fallback
     try {
