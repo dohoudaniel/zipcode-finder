@@ -1,5 +1,8 @@
 import type { SearchResponse } from "@/types/api";
-import { supabase } from "@/integrations/supabase/client";
+
+// Backend API configuration
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "https://myzipcodefinder.onrender.com";
 
 function isLatLng(input: string): boolean {
   return /^-?\d{1,3}(\.\d+)?,\s*-?\d{1,3}(\.\d+)?$/.test(input.trim());
@@ -76,22 +79,41 @@ async function demoResolve(query: string): Promise<SearchResponse> {
 
 export async function searchZip(query: string): Promise<SearchResponse> {
   try {
-    const { data, error } = await supabase.functions.invoke("zipsearch", {
-      body: { query },
+    const response = await fetch(`${API_BASE_URL}/api/search`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query }),
     });
 
-    if (error) {
-      // No backend or function error -> fallback to demo
-      return await demoResolve(query);
+    if (!response.ok) {
+      // If backend returns an error, try demo fallback
+      if (response.status === 404) {
+        return await demoResolve(query);
+      }
+
+      const errorData = await response.json().catch(() => ({}));
+      const error: any = new Error(errorData.message || "Backend error");
+      error.status = response.status;
+      error.payload = errorData;
+      throw error;
     }
 
+    const data = await response.json();
     return data as SearchResponse;
-  } catch (e) {
+  } catch (e: any) {
     // Network/unknown error -> demo fallback
-    try {
-      return await demoResolve(query);
-    } catch (fallbackErr) {
-      throw fallbackErr;
+    if (e.name === "TypeError" || e.message.includes("fetch")) {
+      // Network error, try demo fallback
+      try {
+        return await demoResolve(query);
+      } catch (fallbackErr) {
+        throw fallbackErr;
+      }
     }
+
+    // Re-throw other errors
+    throw e;
   }
 }
